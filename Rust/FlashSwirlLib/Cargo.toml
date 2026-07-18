@@ -1,0 +1,18 @@
+[package]
+name = "flashswirl"
+version = "1.2.0"
+edition = "2021"
+description = "FlashSwirl 闪旋加密算法库"
+
+[lib]
+name = "flashswirl"
+path = "FlashSwirl.rs"
+
+[dependencies]
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

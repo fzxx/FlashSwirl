@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 
 <head>
@@ -345,6 +345,7 @@
 			margin-right: 8px;
 		}
 
+		/* 动态隐藏辅助 */
 		.hidden {
 			display: none;
 		}
@@ -371,6 +372,9 @@
 				<select id="algorithm">
 					<option value="stream">FlashSwirl-Stream (流加密/解密)</option>
 					<option value="aead" selected>FlashSwirl-AEAD (认证加密/解密)</option>
+					<option value="siv">FlashSwirl-SIV (合成向量认证加密/解密)</option>
+					<option value="cbc">FlashSwirl-CBC (分组CBC加密/解密)</option>
+					<option value="xts">FlashSwirl-XTS (分组XTS加密/解密)</option>
 					<option value="hash">FlashSwirl-Hash (哈希)</option>
 					<option value="hmac">FlashSwirl-HMAC (消息认证码)</option>
 					<option value="hkdf">FlashSwirl-HKDF (密钥派生)</option>
@@ -380,21 +384,20 @@
 			<div class="form-group">
 				<label for="rounds">轮数:</label>
 				<select id="rounds">
-					<option value="8">8轮 (快速)</option>
-					<option value="20" selected>20轮 (标准)</option>
+					<option value="8">8轮（快速）</option>
+					<option value="20" selected>20轮（标准）</option>
 				</select>
 			</div>
 		</div>
 
-		<!-- 加密/解密通用区域 (用于 stream 和 aead) -->
+		<!-- 加密/解密通用区域 -->
 		<div id="cryptoSection">
 			<div class="form-group">
-				<label for="key">密钥 (Hex，32字节，64字符):</label>
+				<label for="key" id="keyLabel">密钥 (Hex，32字节，64字符):</label>
 				<div class="input-with-button">
 					<input type="text" id="key" placeholder="32字节密钥，64个十六进制字符" style="flex:1">
 					<button type="button" id="generateKeyBtn" style="width:auto;white-space:nowrap">生成密钥</button>
 				</div>
-				<div class="info">示例: 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f</div>
 			</div>
 
 			<div class="form-group" id="nonceGroup">
@@ -403,10 +406,34 @@
 					<input type="text" id="nonce" placeholder="24字节Nonce，48个十六进制字符" style="flex:1">
 					<button type="button" id="generateNonceBtn" style="width:auto;white-space:nowrap">生成Nonce</button>
 				</div>
-				<div class="info" id="nonceInfo">示例: 000102030405060708090a0b0c0d0e0f1011121314151617</div>
 			</div>
 
-			<!-- 附加数据 (仅 AEAD 显示) -->
+			<!-- IV -->
+			<div class="form-group" id="ivGroup" style="display:none">
+				<label for="iv">IV (Hex，32字节，64字符):</label>
+				<div class="input-with-button">
+					<input type="text" id="iv" placeholder="32字节IV，64个十六进制字符" style="flex:1">
+					<button type="button" id="generateIVBtn" style="width:auto;white-space:nowrap">生成IV</button>
+				</div>
+			</div>
+
+			<!-- 密钥2 -->
+			<div class="form-group" id="key2Group" style="display:none">
+				<label for="key2">密钥2/Tweak密钥 (Hex，32字节，64字符):</label>
+				<div class="input-with-button">
+					<input type="text" id="key2" placeholder="32字节密钥2，64个十六进制字符" style="flex:1">
+					<button type="button" id="generateKey2Btn" style="width:auto;white-space:nowrap">生成密钥2</button>
+				</div>
+			</div>
+
+			<!-- 扇区号 -->
+			<div class="form-group" id="sectorGroup" style="display:none">
+				<label for="sectorNum">扇区号:</label>
+				<input type="number" id="sectorNum" value="0" min="0">
+				<div class="info">XTS模式的扇区号，用于生成tweak值</div>
+			</div>
+
+			<!-- 附加数据 -->
 			<div class="form-group" id="aadGroup">
 				<div class="label-with-hex-toggle">
 					<label for="aad">附加数据 (AAD):</label>
@@ -448,20 +475,20 @@
 
 		<!-- 哈希 / HMAC / HKDF 区域 -->
 		<div id="hashSection" class="hash-section hidden">
-			<!-- 密码输入 (HMAC) -->
+			<!-- HMAC 密码 -->
 			<div class="form-group" id="hashKeyGroup">
 				<label for="hashKey">HMAC 密码 (UTF-8，任意长度):</label>
 				<input type="text" id="hashKey" placeholder="输入文本密码">
 				<div class="info" id="hashKeyInfo">密码将通过哈希生成密钥</div>
 			</div>
 
-			<!-- 消息 / 输入密钥材料 -->
+			<!-- 消息输入 -->
 			<div class="form-group">
 				<label for="hashMessage">消息 / 输入密钥材料 / 密码 (UTF-8):</label>
 				<textarea id="hashMessage" placeholder="输入要处理的消息..." style="min-height:100px">这是要哈希的消息</textarea>
 			</div>
 
-			<!-- salt 和 info (仅 HKDF) -->
+			<!-- HKDF salt/info -->
 			<div class="form-group" id="hkdfSaltGroup" style="display:none">
 				<label for="hkdfSalt">Salt (Hex，可选):</label>
 				<input type="text" id="hkdfSalt" placeholder="十六进制格式，可留空">
@@ -471,7 +498,7 @@
 				<input type="text" id="hkdfInfo" placeholder="上下文信息，可留空">
 			</div>
 
-			<!-- salt 和 迭代次数 (仅 PBKDF2) -->
+			<!-- PBKDF2 salt/迭代次数 -->
 			<div class="form-group" id="pbkdf2SaltGroup" style="display:none">
 				<label for="pbkdf2Salt">Salt (Hex，可选):</label>
 				<input type="text" id="pbkdf2Salt" placeholder="十六进制格式，可留空">
@@ -482,7 +509,7 @@
 				<div class="info">建议1万次，安全性与性能的权衡</div>
 			</div>
 
-			<!-- 输出长度 (对哈希固定32，对HKDF可变) -->
+			<!-- 输出长度 -->
 			<div class="form-group">
 				<label for="hashLength">输出长度 (字节):</label>
 				<input type="number" id="hashLength" value="32" min="1" max="256">
@@ -501,6 +528,8 @@
 
 	<script>
 		(function () {
+			const KEY_SIZE = FlashSwirl.KEY_SIZE;
+			const SIV_KEY_SIZE = FlashSwirl.SIV_KEY_SIZE;
 			const CryptoUtils = {
 				randomBytes(length) {
 					if (typeof length !== 'number' || length <= 0 || !Number.isInteger(length))
@@ -538,14 +567,8 @@
 					if (!bytes || !(bytes instanceof Uint8Array)) throw new Error("输入必须是Uint8Array");
 					return new TextDecoder('utf-8').decode(bytes);
 				},
-				generateKey() {return this.randomBytes(32);},
-				generateNonce() {return this.randomBytes(24);},
-				isValidHex(hex) {
-					if (typeof hex !== 'string') return false;
-					const trimmed = hex.replace(/\s+/g, '');
-					if (trimmed.length === 0) return true;
-					return /^[0-9a-fA-F]+$/.test(trimmed) && trimmed.length % 2 === 0;
-				}
+				generateKey(len = KEY_SIZE) {return this.randomBytes(len);},
+				generateNonce() {return this.randomBytes(NONCE_SIZE);}
 			};
 
 			const el = {
@@ -553,7 +576,15 @@
 				rounds: document.getElementById('rounds'),
 				cryptoSection: document.getElementById('cryptoSection'),
 				key: document.getElementById('key'),
+				keyLabel: document.getElementById('keyLabel'),
 				nonce: document.getElementById('nonce'),
+				nonceGroup: document.getElementById('nonceGroup'),
+				ivGroup: document.getElementById('ivGroup'),
+				iv: document.getElementById('iv'),
+				key2Group: document.getElementById('key2Group'),
+				key2: document.getElementById('key2'),
+				sectorGroup: document.getElementById('sectorGroup'),
+				sectorNum: document.getElementById('sectorNum'),
 				aadGroup: document.getElementById('aadGroup'),
 				aad: document.getElementById('aad'),
 				aadHexToggle: document.getElementById('aadHexToggle'),
@@ -566,10 +597,11 @@
 				decryptBtn: document.getElementById('decryptBtn'),
 				generateKeyBtn: document.getElementById('generateKeyBtn'),
 				generateNonceBtn: document.getElementById('generateNonceBtn'),
+				generateIVBtn: document.getElementById('generateIVBtn'),
+				generateKey2Btn: document.getElementById('generateKey2Btn'),
 				hashSection: document.getElementById('hashSection'),
 				hashKeyGroup: document.getElementById('hashKeyGroup'),
 				hashKey: document.getElementById('hashKey'),
-				hashKeyInfo: document.getElementById('hashKeyInfo'),
 				hashMessage: document.getElementById('hashMessage'),
 				hkdfSaltGroup: document.getElementById('hkdfSaltGroup'),
 				hkdfSalt: document.getElementById('hkdfSalt'),
@@ -597,7 +629,7 @@
 				const btns = [el.encryptBtn, el.decryptBtn, el.hashBtn, el.generateKeyBtn, el.generateNonceBtn];
 				btns.forEach(b => {if (b) b.disabled = processing;});
 				el.algorithm.disabled = processing;
-				if (processing) showResult('⏳ 处理中...', 'warning');
+				if (processing) showResult('处理中...', 'warning');
 			}
 
 			function updateUIMode() {
@@ -605,9 +637,18 @@
 				el.cryptoSection.classList.add('hidden');
 				el.hashSection.classList.add('hidden');
 
-				if (algo === 'stream' || algo === 'aead') {
+				if (algo === 'stream' || algo === 'aead' || algo === 'siv' || algo === 'cbc' || algo === 'xts') {
 					el.cryptoSection.classList.remove('hidden');
-					el.aadGroup.style.display = (algo === 'aead') ? 'block' : 'none';
+					if (el.key && el.keyLabel) {
+						const kl = (algo === 'siv') ? SIV_KEY_SIZE : KEY_SIZE;
+						el.keyLabel.textContent = `密钥 (Hex，${kl}字节，${kl * 2}字符):`;
+						el.key.placeholder = `${kl}字节密钥，${kl * 2}个十六进制字符`;
+					}
+					el.aadGroup.style.display = (algo === 'aead' || algo === 'siv') ? 'block' : 'none';
+					el.nonceGroup.style.display = (algo === 'stream' || algo === 'aead') ? 'block' : 'none';
+					el.ivGroup.style.display = (algo === 'cbc') ? 'block' : 'none';
+					el.key2Group.style.display = (algo === 'xts') ? 'block' : 'none';
+					el.sectorGroup.style.display = (algo === 'xts') ? 'block' : 'none';
 				} else {
 					el.hashSection.classList.remove('hidden');
 					if (algo === 'hash') {
@@ -666,31 +707,76 @@
 				setProcessing(true);
 				try {
 					const algo = el.algorithm.value;
-					if (algo !== 'stream' && algo !== 'aead') throw new Error('当前模式不支持加密操作');
+					const rounds = parseInt(el.rounds.value);
 
 					const keyHex = el.key.value.trim();
-					const nonceHex = el.nonce.value.trim();
-					if (!keyHex || !nonceHex) throw new Error('密钥和Nonce不能为空');
+					if (!keyHex) throw new Error('密钥不能为空');
 					const key = CryptoUtils.fromHex(keyHex);
-					const nonce = CryptoUtils.fromHex(nonceHex);
-					if (key.length !== 32) throw new Error('密钥必须为32字节 (64个十六进制字符)');
-					if (nonce.length !== 24) throw new Error('Nonce必须为24字节 (48个十六进制字符)');
-
-					const aadRaw = el.aad.value.trim();
-					const aad = (algo === 'aead') ? inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据') : new Uint8Array(0);
-					const ptRaw = el.plaintext.value.trim();
-					const plain = inputToBytes(ptRaw, el.plaintextHexToggle.checked, '明文');
+					const keyLen = (algo === 'siv') ? SIV_KEY_SIZE : KEY_SIZE;
+					if (key.length !== keyLen) throw new Error(`密钥必须为${keyLen}字节 (${keyLen * 2}个十六进制字符)`);
 
 					let result;
-					result = FlashSwirl.encrypt(algo, key, nonce, plain, aad, parseInt(el.rounds.value));
+					if (algo === 'stream' || algo === 'aead') {
+						const nonceHex = el.nonce.value.trim();
+						if (!nonceHex) throw new Error('Nonce不能为空');
+						const nonce = CryptoUtils.fromHex(nonceHex);
+						if (nonce.length !== 24) throw new Error('Nonce必须为24字节 (48个十六进制字符)');
+						const aadRaw = el.aad.value.trim();
+						const aad = (algo === 'aead') ? inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据') : new Uint8Array(0);
+						const ptRaw = el.plaintext.value.trim();
+						const plain = inputToBytes(ptRaw, el.plaintextHexToggle.checked, '明文');
+						if (algo === 'stream') {
+							result = new Uint8Array(plain.length);
+							await FlashSwirl.crypt(key, nonce, { data: plain }, { data: result }, rounds);
+						} else {
+							result = new Uint8Array(plain.length);
+							const tag = await FlashSwirl.aeadEncrypt(key, nonce, { data: aad }, { data: plain }, { data: result }, rounds);
+							// 标签与密文分离，追加在输出末尾
+							const out = new Uint8Array(result.length + tag.length);
+							out.set(result, 0);
+							out.set(tag, result.length);
+							result = out;
+						}
+					} else if (algo === 'siv') {
+						const aadRaw = el.aad.value.trim();
+						const aad = inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据');
+						const ptRaw = el.plaintext.value.trim();
+						const plain = inputToBytes(ptRaw, el.plaintextHexToggle.checked, '明文');
+						result = new Uint8Array(plain.length + FlashSwirl.NONCE_SIZE);
+						await FlashSwirl.sivEncrypt(key, { data: aad }, { data: plain }, { data: result }, rounds);
+					} else if (algo === 'cbc') {
+						const ivHex = el.iv.value.trim();
+						if (!ivHex) throw new Error('IV不能为空');
+						const iv = CryptoUtils.fromHex(ivHex);
+						if (iv.length !== 32) throw new Error('IV必须为32字节 (64个十六进制字符)');
+						const ptRaw = el.plaintext.value.trim();
+						const plain = inputToBytes(ptRaw, el.plaintextHexToggle.checked, '明文');
+						const ctLen = (Math.floor(plain.length / FlashSwirl.BLOCK_SIZE) + 1) * FlashSwirl.BLOCK_SIZE;
+						result = new Uint8Array(ctLen);
+						await FlashSwirl.cbcEncrypt(key, iv, { data: plain }, { data: result }, rounds);
+					} else if (algo === 'xts') {
+						const key2Hex = el.key2.value.trim();
+						if (!key2Hex) throw new Error('密钥2不能为空');
+						const key2 = CryptoUtils.fromHex(key2Hex);
+						if (key2.length !== 32) throw new Error('密钥2必须为32字节 (64个十六进制字符)');
+						const sectorNum = parseInt(el.sectorNum.value) || 0;
+						const ptRaw = el.plaintext.value.trim();
+						const plain = inputToBytes(ptRaw, el.plaintextHexToggle.checked, '明文');
+						result = FlashSwirl.xtsEncrypt(key, key2, sectorNum, plain, rounds);
+					} else {
+						throw new Error('当前模式不支持加密操作');
+					}
 
 					el.ciphertext.value = CryptoUtils.toHex(result);
-					const msg = (algo === 'stream')
-						? `✅ 流加密成功 (无认证)\n输出长度: ${result.length} 字节`
-						: `✅ AEAD加密成功，包含16字节认证标签\n总长度: ${result.length} 字节`;
-					showResult(msg, 'success');
+					let modeLabel = algo.toUpperCase();
+					if (algo === 'stream') modeLabel = '流加密';
+					else if (algo === 'aead') modeLabel = 'AEAD加密';
+					else if (algo === 'siv') modeLabel = 'SIV加密';
+					else if (algo === 'cbc') modeLabel = 'CBC加密';
+					else if (algo === 'xts') modeLabel = 'XTS加密';
+					showResult(`${modeLabel}成功\n输出长度: ${result.length} 字节`, 'success');
 				} catch (e) {
-					showResult(`❌ 加密失败: ${e.message}`, 'error');
+					showResult(`加密失败: ${e.message}`, 'error');
 				} finally {
 					setProcessing(false);
 				}
@@ -701,24 +787,62 @@
 				setProcessing(true);
 				try {
 					const algo = el.algorithm.value;
-					if (algo !== 'stream' && algo !== 'aead') throw new Error('当前模式不支持解密操作');
+					const rounds = parseInt(el.rounds.value);
 
 					const keyHex = el.key.value.trim();
-					const nonceHex = el.nonce.value.trim();
-					const cipherHex = el.ciphertext.value.trim();
-					if (!keyHex || !nonceHex) throw new Error('密钥和Nonce不能为空');
-					if (!cipherHex) throw new Error('请输入输出数据 (密文)');
-
+					if (!keyHex) throw new Error('密钥不能为空');
 					const key = CryptoUtils.fromHex(keyHex);
-					const nonce = CryptoUtils.fromHex(nonceHex);
-					if (key.length !== 32) throw new Error('密钥必须为32字节');
-					if (nonce.length !== 24) throw new Error('Nonce必须为24字节');
+					const keyLen = (algo === 'siv') ? SIV_KEY_SIZE : KEY_SIZE;
+					if (key.length !== keyLen) throw new Error(`密钥必须为${keyLen}字节`);
 
-					const aadRaw = el.aad.value.trim();
-					const aad = (algo === 'aead') ? inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据') : new Uint8Array(0);
-					const cipherWithTag = CryptoUtils.fromHex(cipherHex);
+					const cipherHex = el.ciphertext.value.trim();
+					if (!cipherHex) throw new Error('请输入输出数据 (密文)');
+					const cipherData = CryptoUtils.fromHex(cipherHex);
 
-					const plain = FlashSwirl.decrypt(algo, key, nonce, cipherWithTag, aad, parseInt(el.rounds.value));
+					let plain;
+					if (algo === 'stream' || algo === 'aead') {
+						const nonceHex = el.nonce.value.trim();
+						if (!nonceHex) throw new Error('Nonce不能为空');
+						const nonce = CryptoUtils.fromHex(nonceHex);
+						if (nonce.length !== 24) throw new Error('Nonce必须为24字节');
+						const aadRaw = el.aad.value.trim();
+						const aad = (algo === 'aead') ? inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据') : new Uint8Array(0);
+						if (algo === 'stream') {
+							plain = new Uint8Array(cipherData.length);
+							await FlashSwirl.crypt(key, nonce, { data: cipherData }, { data: plain }, rounds);
+						} else {
+							// 末尾 16 字节为认证标签，分离后分别传入
+							if (cipherData.length < FlashSwirl.TAG_SIZE) throw new Error('密文必须包含16字节认证标签');
+							const ct = cipherData.subarray(0, cipherData.length - FlashSwirl.TAG_SIZE);
+							const tag = cipherData.subarray(cipherData.length - FlashSwirl.TAG_SIZE);
+							plain = new Uint8Array(ct.length);
+							await FlashSwirl.aeadDecrypt(key, nonce, { data: aad }, { data: ct }, { data: plain }, tag, rounds);
+						}
+					} else if (algo === 'siv') {
+						const aadRaw = el.aad.value.trim();
+						const aad = inputToBytes(aadRaw, el.aadHexToggle.checked, '附加数据');
+						if (cipherData.length < FlashSwirl.NONCE_SIZE) throw new Error('密文必须包含24字节SIV向量');
+						plain = new Uint8Array(cipherData.length - FlashSwirl.NONCE_SIZE);
+						await FlashSwirl.sivDecrypt(key, { data: aad }, { data: cipherData }, { data: plain }, rounds);
+					} else if (algo === 'cbc') {
+						const ivHex = el.iv.value.trim();
+						if (!ivHex) throw new Error('IV不能为空');
+						const iv = CryptoUtils.fromHex(ivHex);
+						if (iv.length !== 32) throw new Error('IV必须为32字节');
+						// 去填充后长度变短，按写入回调实际长度截取
+						plain = new Uint8Array(cipherData.length);
+						const w = { write: async (chunk) => { plain = new Uint8Array(chunk); } };
+						await FlashSwirl.cbcDecrypt(key, iv, { data: cipherData }, w, rounds);
+					} else if (algo === 'xts') {
+						const key2Hex = el.key2.value.trim();
+						if (!key2Hex) throw new Error('密钥2不能为空');
+						const key2 = CryptoUtils.fromHex(key2Hex);
+						if (key2.length !== 32) throw new Error('密钥2必须为32字节');
+						const sectorNum = parseInt(el.sectorNum.value) || 0;
+						plain = FlashSwirl.xtsDecrypt(key, key2, sectorNum, cipherData, rounds);
+					} else {
+						throw new Error('当前模式不支持解密操作');
+					}
 
 					if (el.plaintextHexToggle.checked) {
 						el.plaintext.value = CryptoUtils.toHex(plain);
@@ -727,12 +851,18 @@
 							el.plaintext.value = CryptoUtils.bytesToString(plain);
 						} catch (e) {
 							el.plaintext.value = CryptoUtils.toHex(plain);
-							showResult(`⚠️ 解密成功但无法显示为文本，已输出Hex`, 'warning');
+							showResult(`解密成功但无法显示为文本，已输出Hex`, 'warning');
 						}
 					}
-					showResult(`✅ ${algo === 'stream' ? '流' : 'AEAD'}解密成功${algo === 'aead' ? '，标签验证通过' : ''}`, 'success');
+					let modeLabel = algo.toUpperCase();
+					if (algo === 'stream') modeLabel = '流';
+					else if (algo === 'aead') modeLabel = 'AEAD';
+					else if (algo === 'siv') modeLabel = 'SIV';
+					else if (algo === 'cbc') modeLabel = 'CBC';
+					else if (algo === 'xts') modeLabel = 'XTS';
+					showResult(`${modeLabel}解密成功${(algo === 'aead' || algo === 'siv') ? '，标签验证通过' : ''}`, 'success');
 				} catch (e) {
-					showResult(`❌ 解密失败: ${e.message}`, 'error');
+					showResult(`解密失败: ${e.message}`, 'error');
 				} finally {
 					setProcessing(false);
 				}
@@ -745,6 +875,8 @@
 					const algo = el.algorithm.value;
 					if (!['hash', 'hmac', 'hkdf', 'pbkdf2'].includes(algo)) throw new Error('当前模式不支持哈希操作');
 
+					const rounds = parseInt(el.rounds.value);
+
 					const msgRaw = el.hashMessage.value;
 					if (!msgRaw) throw new Error('消息不能为空');
 					const msgBytes = CryptoUtils.stringToBytes(msgRaw);
@@ -752,11 +884,11 @@
 					let resultBytes = null;
 
 					if (algo === 'hash') {
-						resultBytes = FlashSwirl.hash(msgBytes, parseInt(el.rounds.value));
+						resultBytes = await FlashSwirl.hash({ data: msgBytes }, rounds);
 					} else if (algo === 'hmac') {
 						const password = el.hashKey.value;
 						const key = CryptoUtils.stringToBytes(password);
-						resultBytes = FlashSwirl.hmac(key, msgBytes, parseInt(el.rounds.value));
+						resultBytes = await FlashSwirl.hmac(key, { data: msgBytes }, rounds);
 					} else if (algo === 'hkdf') {
 						const masterKey = msgBytes;
 						const saltHex = el.hkdfSalt.value.trim();
@@ -765,7 +897,8 @@
 						const info = infoStr ? CryptoUtils.stringToBytes(infoStr) : new Uint8Array(0);
 						const outLen = parseInt(el.hashLength.value);
 						if (isNaN(outLen) || outLen < 1 || outLen > 8160) throw new Error('输出长度须为1-8160');
-						resultBytes = FlashSwirl.hkdf(masterKey, salt, info, outLen, parseInt(el.rounds.value));
+						resultBytes = new Uint8Array(outLen);
+						await FlashSwirl.hkdf({ data: masterKey }, salt ? { data: salt } : null, { data: info }, { data: resultBytes }, outLen, rounds);
 					} else if (algo === 'pbkdf2') {
 						const password = msgBytes;
 						const saltHex = el.pbkdf2Salt.value.trim();
@@ -774,17 +907,18 @@
 						if (isNaN(iterations) || iterations < 1) throw new Error('迭代次数必须大于0');
 						const outLen = parseInt(el.hashLength.value);
 						if (isNaN(outLen) || outLen < 1 || outLen > 8160) throw new Error('输出长度须为1-8160');
-						resultBytes = FlashSwirl.pbkdf2(password, salt, iterations, outLen, parseInt(el.rounds.value));
+						resultBytes = new Uint8Array(outLen);
+						await FlashSwirl.pbkdf2({ data: password }, { data: salt }, iterations, { data: resultBytes }, outLen, rounds);
 					}
 
 					if (resultBytes) {
 						const hexResult = CryptoUtils.toHex(resultBytes);
 						el.ciphertext.value = hexResult;
 						const messagePreview = msgRaw.length > 50 ? msgRaw.substring(0, 50) + '...' : msgRaw;
-						showResult(`✅ ${algo.toUpperCase()} 成功\n消息: ${messagePreview}\n哈希值: ${hexResult}\n长度: ${resultBytes.length} 字节`, 'success');
+						showResult(`${algo.toUpperCase()} 成功\n消息: ${messagePreview}\n哈希值: ${hexResult}\n长度: ${resultBytes.length} 字节`, 'success');
 					}
 				} catch (e) {
-					showResult(`❌ 计算失败: ${e.message}`, 'error');
+					showResult(`计算失败: ${e.message}`, 'error');
 				} finally {
 					setProcessing(false);
 				}
@@ -792,20 +926,40 @@
 
 			function generateKey() {
 				try {
-					const key = CryptoUtils.generateKey();
+					const algo = el.algorithm.value;
+					const keyLen = (algo === 'siv') ? SIV_KEY_SIZE : KEY_SIZE;
+					const key = CryptoUtils.generateKey(keyLen);
 					el.key.value = CryptoUtils.toHex(key);
-					showResult('✅ 已生成32字节密钥', 'success');
+					showResult(`已生成${keyLen}字节密钥`, 'success');
 				} catch (e) {
-					showResult(`❌ 生成失败: ${e.message}`, 'error');
+					showResult(`生成失败: ${e.message}`, 'error');
 				}
 			}
 			function generateNonce() {
 				try {
 					const nonce = CryptoUtils.generateNonce();
 					el.nonce.value = CryptoUtils.toHex(nonce);
-					showResult('✅ 已生成24字节Nonce', 'success');
+					showResult('已生成24字节Nonce', 'success');
 				} catch (e) {
-					showResult(`❌ 生成失败: ${e.message}`, 'error');
+					showResult(`生成失败: ${e.message}`, 'error');
+				}
+			}
+			function generateIV() {
+				try {
+					const iv = CryptoUtils.randomBytes(32);
+					el.iv.value = CryptoUtils.toHex(iv);
+					showResult('已生成32字节IV', 'success');
+				} catch (e) {
+					showResult(`生成失败: ${e.message}`, 'error');
+				}
+			}
+			function generateKey2() {
+				try {
+					const key2 = CryptoUtils.generateKey();
+					el.key2.value = CryptoUtils.toHex(key2);
+					showResult('已生成32字节密钥2', 'success');
+				} catch (e) {
+					showResult(`生成失败: ${e.message}`, 'error');
 				}
 			}
 
@@ -827,6 +981,8 @@
 				el.hashBtn.addEventListener('click', handleHash);
 				el.generateKeyBtn.addEventListener('click', generateKey);
 				el.generateNonceBtn.addEventListener('click', generateNonce);
+				el.generateIVBtn.addEventListener('click', generateIV);
+				el.generateKey2Btn.addEventListener('click', generateKey2);
 
 				updateUIMode();
 				updateHexToggleText();
